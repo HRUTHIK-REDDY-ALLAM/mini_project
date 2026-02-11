@@ -9,19 +9,8 @@ const fs = require('fs');
 
 const router = express.Router();
 
-// Configure Multer
-const storage = multer.diskStorage({
-    destination: (req, file, cb) => {
-        const uploadDir = 'uploads/';
-        if (!fs.existsSync(uploadDir)) {
-            fs.mkdirSync(uploadDir);
-        }
-        cb(null, uploadDir);
-    },
-    filename: (req, file, cb) => {
-        cb(null, Date.now() + '-' + file.originalname);
-    }
-});
+// Configure Multer (Memory Storage for Vercel/Serverless)
+const storage = multer.memoryStorage();
 
 const upload = multer({
     storage: storage,
@@ -44,8 +33,8 @@ router.post('/upload', auth, upload.single('image'), async (req, res) => {
     }
 
     try {
-        const imagePath = req.file.path;
-        const { rollNumbers, rawText, studentsFromImage, totalStudents, absentCount } = await extractRollNumbers(imagePath);
+        // Pass buffer to OCR service (supports both buffer and path now)
+        const { rollNumbers, rawText, studentsFromImage, totalStudents, absentCount } = await extractRollNumbers(req.file.buffer);
 
         // Find extracted roll numbers in DB
         const matchedStudents = [];

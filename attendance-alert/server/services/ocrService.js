@@ -2,23 +2,46 @@ const vision = require('@google-cloud/vision');
 const path = require('path');
 require('dotenv').config();
 
-const keyFilename = process.env.GOOGLE_CLOUD_KEY_PATH
-    ? path.resolve(process.cwd(), process.env.GOOGLE_CLOUD_KEY_PATH)
-    : './google-credentials.json';
+// Vercel deployment: Use credentials from env var if available
+let clientConfig = {};
 
-const client = new vision.ImageAnnotatorClient({
-    keyFilename: keyFilename
-});
+if (process.env.GOOGLE_CREDENTIALS_JSON) {
+    try {
+        const credentials = JSON.parse(process.env.GOOGLE_CREDENTIALS_JSON);
+        clientConfig = { credentials };
+    } catch (err) {
+        console.error('Failed to parse GOOGLE_CREDENTIALS_JSON', err);
+    }
+} else {
+    // Local development: Use file path
+    const keyFilename = process.env.GOOGLE_CLOUD_KEY_PATH
+        ? path.resolve(process.cwd(), process.env.GOOGLE_CLOUD_KEY_PATH)
+        : './google-credentials.json';
+    clientConfig = { keyFilename };
+}
+
+const client = new vision.ImageAnnotatorClient(clientConfig);
 
 /**
  * Extracts absent students from an attendance sheet image.
  * Uses document text detection with spatial layout awareness.
+ * @param {string|Buffer} imageInput - Path to image file OR image buffer
+ * @returns {Promise<{rollNumbers: string[], rawText: string, studentsFromImage: object[]}>}
  */
-async function extractRollNumbers(imagePath) {
+async function extractRollNumbers(imageInput) {
     try {
-        console.log('Running Google Cloud Vision OCR on:', imagePath);
+        console.log('Running Google Cloud Vision OCR...');
 
-        const [result] = await client.documentTextDetection(imagePath);
+        // Prepare request based on input type
+        const request = {
+            image: {
+                content: Buffer.isBuffer(imageInput) ? imageInput : undefined,
+                source: !Buffer.isBuffer(imageInput) ? { filename: imageInput } : undefined
+            }
+        };
+
+        // Use documentTextDetection for better layout/spatial awareness
+        const [result] = await client.documentTextDetection(request);
         const fullTextAnnotation = result.fullTextAnnotation;
 
         if (!fullTextAnnotation) {
