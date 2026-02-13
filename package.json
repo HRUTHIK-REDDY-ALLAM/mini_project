@@ -18,7 +18,10 @@
         "pg": "^8.18.0",
         "twilio": "^5.12.1"
     },
+    "devDependencies": {
+        "vercel": "^39.3.0"
+    },
     "engines": {
-        "node": "18.x"
+        "node": "22.x"
     }
 }
