@@ -22,8 +22,8 @@ const addStudent = async (req, res) => {
     }
 
     try {
-        // Check if exists
-        const exists = await Student.findByPk(rollNumber);
+        // Check if exists by roll number
+        const exists = await Student.findOne({ where: { rollNumber } });
         if (exists) {
             return res.status(400).json({ message: 'Student with this Roll Number already exists' });
         }
@@ -44,12 +44,12 @@ const addStudent = async (req, res) => {
     }
 };
 
-// Delete a student
+// Delete a student by roll number
 const deleteStudent = async (req, res) => {
-    const { id } = req.params; // Using id as rollNumber
+    const { id } = req.params; // id here is the roll number from the frontend
 
     try {
-        const student = await Student.findByPk(id);
+        const student = await Student.findOne({ where: { rollNumber: id } });
         if (!student) {
             return res.status(404).json({ message: 'Student not found' });
         }

@@ -5,6 +5,7 @@ import AuthContext from '../context/AuthContext';
 const History = () => {
     const [logs, setLogs] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [error, setError] = useState('');
     const { token } = useContext(AuthContext);
 
     useEffect(() => {
@@ -14,8 +15,9 @@ const History = () => {
                     headers: { Authorization: `Bearer ${token}` }
                 });
                 setLogs(res.data);
-            } catch (error) {
-                console.error('Error fetching history:', error);
+            } catch (err) {
+                console.error('Error fetching history:', err);
+                setError('Unable to connect to server. Please ensure the backend is running.');
             } finally {
                 setLoading(false);
             }
@@ -26,41 +28,53 @@ const History = () => {
 
     return (
         <div>
-            <h1 style={{ fontSize: '2rem', marginBottom: '2rem' }}>Attendance History</h1>
+            <div className="page-header">
+                <h1>Attendance History</h1>
+                <span style={{ fontSize: '0.85rem', color: '#6b7280' }}>
+                    {logs.length} record{logs.length !== 1 ? 's' : ''} found
+                </span>
+            </div>
 
             {loading ? (
-                <p style={{ color: 'var(--text-muted)' }}>Loading history...</p>
+                <p className="loading-text">Loading history...</p>
+            ) : error ? (
+                <div className="griet-card" style={{ padding: '2rem', textAlign: 'center' }}>
+                    <div className="empty-state">
+                        <div className="icon">⚠️</div>
+                        <p style={{ color: '#d97706', fontWeight: '500' }}>{error}</p>
+                    </div>
+                </div>
             ) : logs.length === 0 ? (
-                <div className="glass-panel" style={{ padding: '2rem', textAlign: 'center' }}>
-                    <p style={{ color: 'var(--text-muted)' }}>No attendance records found.</p>
+                <div className="griet-card" style={{ padding: '2rem' }}>
+                    <div className="empty-state">
+                        <div className="icon">📋</div>
+                        <p>No attendance records found.</p>
+                        <p style={{ fontSize: '0.85rem', marginTop: '0.3rem' }}>Records will appear here after processing attendance.</p>
+                    </div>
                 </div>
             ) : (
-                <div className="glass-panel" style={{ overflowX: 'auto' }}>
-                    <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
+                <div className="griet-card" style={{ overflowX: 'auto' }}>
+                    <table className="griet-table">
                         <thead>
-                            <tr style={{ borderBottom: '1px solid var(--border)' }}>
-                                <th style={{ padding: '1.5rem', fontWeight: '600', color: 'var(--text-muted)' }}>Date & Time</th>
-                                <th style={{ padding: '1.5rem', fontWeight: '600', color: 'var(--text-muted)' }}>Total Detect</th>
-                                <th style={{ padding: '1.5rem', fontWeight: '600', color: 'var(--text-muted)' }}>Absentees</th>
-                                <th style={{ padding: '1.5rem', fontWeight: '600', color: 'var(--text-muted)' }}>Status</th>
+                            <tr>
+                                <th>Date & Time</th>
+                                <th>Total Detected</th>
+                                <th>Absentees</th>
+                                <th>Status</th>
                             </tr>
                         </thead>
                         <tbody>
                             {logs.map((log) => (
-                                <tr key={log.id} style={{ borderBottom: '1px solid rgba(255,255,255,0.05)', transition: 'background 0.2s' }}>
-                                    <td style={{ padding: '1.5rem' }}>{new Date(log.date).toLocaleString()}</td>
-                                    <td style={{ padding: '1.5rem' }}>{log.totalDetected}</td>
-                                    <td style={{ padding: '1.5rem' }}>
-                                        <span style={{ color: 'var(--accent)', fontWeight: 'bold' }}>{log.absenteesCount}</span>
+                                <tr key={log.id}>
+                                    <td>{new Date(log.date).toLocaleString('en-IN')}</td>
+                                    <td>{log.totalDetected}</td>
+                                    <td>
+                                        <span style={{ color: '#dc2626', fontWeight: '600' }}>
+                                            {log.absenteesCount}
+                                        </span>
                                     </td>
-                                    <td style={{ padding: '1.5rem' }}>
-                                        <span style={{
-                                            background: 'rgba(52, 211, 153, 0.2)',
-                                            color: '#34d399',
-                                            padding: '0.25rem 0.75rem',
-                                            borderRadius: '99px',
-                                            fontSize: '0.85rem'
-                                        }}>
+                                    <td>
+                                        <span className="badge badge-success">
                                             {log.status}
                                         </span>
                                     </td>

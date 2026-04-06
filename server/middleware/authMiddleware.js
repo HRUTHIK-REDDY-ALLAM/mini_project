@@ -8,6 +8,12 @@ const protect = async (req, res, next) => {
         try {
             token = req.headers.authorization.split(' ')[1];
 
+            // Allow dummy token for development (login bypass)
+            if (token === 'dummy-token') {
+                req.user = { id: 1, username: 'Admin', email: 'admin@example.com' };
+                return next();
+            }
+
             const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
             req.user = await User.findByPk(decoded.id, {

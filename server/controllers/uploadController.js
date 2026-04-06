@@ -21,7 +21,7 @@ const storage = multer.diskStorage({
 
 const upload = multer({
     storage: storage,
-    limits: { fileSize: 5000000 }, // 5MB limit
+    limits: { fileSize: 10000000 }, // 10MB limit
     fileFilter: (req, file, cb) => {
         const filetypes = /jpeg|jpg|png/;
         const extname = filetypes.test(path.extname(file.originalname).toLowerCase());
@@ -34,6 +34,11 @@ const upload = multer({
     }
 }).single('image');
 
+/**
+ * STEP 1: Upload & OCR
+ * Upload image → Run OCR → Return detected absent students
+ * NO calls are made at this stage — teacher must verify first.
+ */
 const processAttendance = (req, res) => {
     upload(req, res, async (err) => {
         if (err) {
@@ -44,64 +49,123 @@ const processAttendance = (req, res) => {
         }
 
         try {
-            console.log(`Processing file: ${req.file.path}`);
+            console.log(`\n📋 Processing file: ${req.file.path}`);
 
-            // 1. Perform OCR
+            // 1. Perform OCR — returns only absent roll numbers
             const detectedRolls = await performOCR(req.file.path);
-            console.log('Detected Roll Numbers:', detectedRolls);
+            console.log('Detected Absent Roll Numbers:', detectedRolls);
 
-            // 2. Validate against Database
+            // 2. Validate against Database — get full student details
             const absenteeList = [];
             const invalidRolls = [];
 
             for (const roll of detectedRolls) {
-                const student = await Student.findByPk(roll);
+                const student = await Student.findOne({ where: { rollNumber: roll } });
                 if (student) {
-                    absenteeList.push(student);
+                    absenteeList.push({
+                        rollNumber: student.rollNumber,
+                        name: student.name,
+                        parentName: student.parentName,
+                        parentPhone: student.parentPhone,
+                    });
                 } else {
                     invalidRolls.push(roll);
                 }
             }
 
-            // 3. Trigger Calls
-            const callResults = [];
-            for (const student of absenteeList) {
-                const callStatus = await makeCall(student, {
-                    name: student.parentName,
-                    phone: student.parentPhone
-                });
-                callResults.push({
-                    rollNumber: student.rollNumber,
-                    status: callStatus.status
-                });
-            }
-
-            // 4. Save Log
-            await AttendanceLog.create({
-                totalDetected: detectedRolls.length,
-                absenteesCount: absenteeList.length,
-                status: 'Success'
-            });
-
-            // 5. Return Report
+            // 3. Return data for teacher verification (NO calls yet)
             res.json({
-                message: 'Attendance processed successfully',
+                message: 'OCR completed — Please verify the absent students list',
+                step: 'verification',
                 totalDetected: detectedRolls.length,
                 verifiedAbsentees: absenteeList.length,
                 invalidRolls: invalidRolls,
-                absentees: absenteeList.map(s => ({
-                    rollNumber: s.rollNumber,
-                    name: s.name,
-                    class: s.class
-                })),
-                callStatus: callResults
+                absentees: absenteeList,
             });
 
         } catch (error) {
             console.error(error);
-            res.status(500).json({ message: 'Error processing attendance' });
+            res.status(500).json({ message: 'Error processing attendance: ' + error.message });
         }
     });
 };
 
-module.exports = { processAttendance };
+/**
+ * STEP 2: Trigger a call for a SINGLE student
+ * Called by the frontend one at a time for sequential call processing.
+ */
+const triggerCall = async (req, res) => {
+    const { rollNumber } = req.body;
+
+    if (!rollNumber) {
+        return res.status(400).json({ message: 'Roll number is required' });
+    }
+
+    try {
+        // Find student in DB
+        const student = await Student.findOne({ where: { rollNumber } });
+        if (!student) {
+            return res.status(404).json({
+                rollNumber,
+                status: 'failed',
+                message: 'Student not found in database'
+            });
+        }
+
+        console.log(`\n📞 Triggering call for ${student.rollNumber} (${student.name}) → Parent: ${student.parentPhone}`);
+
+        // Make the call via Twilio
+        const callResult = await makeCall(student, {
+            name: student.parentName,
+            phone: student.parentPhone,
+            language: student.parentLanguage || 'en-US'
+        });
+
+        console.log(`📞 Call result for ${student.rollNumber}:`, callResult.status);
+
+        res.json({
+            rollNumber: student.rollNumber,
+            name: student.name,
+            parentName: student.parentName,
+            parentPhone: student.parentPhone,
+            callStatus: callResult.status,
+            callSid: callResult.sid || null,
+            error: callResult.error || null,
+        });
+
+    } catch (error) {
+        console.error('Call trigger error:', error);
+        res.status(500).json({
+            rollNumber,
+            status: 'failed',
+            message: 'Error triggering call: ' + error.message
+        });
+    }
+};
+
+/**
+ * STEP 3: Save attendance log after all calls are done
+ */
+const saveLog = async (req, res) => {
+    const { totalDetected, absenteesCount, callResults } = req.body;
+
+    try {
+        const log = await AttendanceLog.create({
+            totalDetected: totalDetected || 0,
+            absenteesCount: absenteesCount || 0,
+            status: 'Completed'
+        });
+
+        console.log(`\n💾 Attendance log saved — ID: ${log.id}`);
+
+        res.json({
+            message: 'Attendance log saved',
+            logId: log.id,
+        });
+    } catch (error) {
+        console.error('Save log error:', error);
+        res.status(500).json({ message: 'Error saving log' });
+    }
+};
+
+module.exports = { processAttendance, triggerCall, saveLog };
