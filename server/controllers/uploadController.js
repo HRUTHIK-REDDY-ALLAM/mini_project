@@ -1,7 +1,7 @@
 const multer = require('multer');
 const path = require('path');
 const { performOCR } = require('../services/ocrService');
-const { makeCall } = require('../services/voiceService');
+const { makeCallWithRetry } = require('../services/callService');
 const { Student, AttendanceLog } = require('../models');
 const fs = require('fs');
 
@@ -114,22 +114,30 @@ const triggerCall = async (req, res) => {
 
         console.log(`\n📞 Triggering call for ${student.rollNumber} (${student.name}) → Parent: ${student.parentPhone}`);
 
-        // Make the call via Twilio
-        const callResult = await makeCall(student, {
-            name: student.parentName,
-            phone: student.parentPhone,
-            language: student.parentLanguage || 'en-US'
-        });
+        // Make the call via Twilio (using callService)
+        const studentInfo = {
+            name: student.name,
+            rollNumber: student.rollNumber,
+            date: new Date().toLocaleDateString('en-IN', {
+                weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
+            })
+        };
+        const callResult = await makeCallWithRetry(
+            student.parentPhone, 
+            studentInfo, 
+            student.parentLanguage || 'telugu',
+            1
+        );
 
-        console.log(`📞 Call result for ${student.rollNumber}:`, callResult.status);
+        console.log(`📞 Call result for ${student.rollNumber}:`, callResult.success ? 'queued' : 'failed');
 
         res.json({
             rollNumber: student.rollNumber,
             name: student.name,
             parentName: student.parentName,
             parentPhone: student.parentPhone,
-            callStatus: callResult.status,
-            callSid: callResult.sid || null,
+            callStatus: callResult.success ? 'queued' : 'failed',
+            callSid: callResult.callSid || null,
             error: callResult.error || null,
         });
 

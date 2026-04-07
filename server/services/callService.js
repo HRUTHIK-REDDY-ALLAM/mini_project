@@ -21,7 +21,7 @@ const templates = {
         `నమస్కారం. ఇది GRIET కాలేజీ నుండి. మీ అబ్బాయి లేదా అమ్మాయి ${studentName}, రోల్ నంబర్ ${rollNumber}, ఈ రోజు ${date} నాడు కాలేజీకి హాజరు కాలేదు. దయచేసి గమనించగలరు. ధన్యవాదాలు.`,
 
     english: (studentName, rollNumber, className, section, date, subject) =>
-        `Hello. This is a call from GRIET college. Your ward ${studentName}, roll number ${rollNumber}, was absent today, ${date}. Please take note. Thank you.`
+        `Hello. This is a call from Gokaraju College. Your ward ${studentName}, roll number ${rollNumber}, was absent today, ${date}. Please take note. Thank you.`
 };
 
 /**
