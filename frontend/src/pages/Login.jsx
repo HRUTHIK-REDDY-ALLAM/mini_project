@@ -30,18 +30,15 @@ const Login = () => {
                 borderBottom: '1px solid #e5e2db',
             }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-                    <div style={{
-                        width: '50px',
-                        height: '50px',
-                        borderRadius: '50%',
-                        border: '2.5px solid #c8a951',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        background: 'rgba(200, 169, 81, 0.08)',
-                    }}>
-                        <span style={{ fontSize: '0.7rem', fontWeight: '800', color: '#800000' }}>GRIET</span>
-                    </div>
+                    <img 
+                        src="/griet-logo.png" 
+                        alt="GRIET Logo"
+                        style={{
+                            width: '50px',
+                            height: '50px',
+                            objectFit: 'contain'
+                        }}
+                    />
                     <div>
                         <h1 style={{ fontSize: '1.5rem', color: '#800000', fontWeight: '800', margin: 0 }}>G-CAP</h1>
                         <p style={{ fontSize: '0.7rem', color: '#c8a951', fontWeight: '600', letterSpacing: '0.05em', margin: 0 }}>
@@ -116,7 +113,7 @@ const Login = () => {
                 fontSize: '0.8rem',
                 color: '#6b7280',
             }}>
-                Copyright © 2026 - All Rights Reserved - GRIET-ECE
+                Copyright © 2026 - All Rights Reserved - GRIET-IT
             </div>
         </div>
     );

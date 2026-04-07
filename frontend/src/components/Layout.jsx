@@ -17,7 +17,7 @@ const Layout = ({ children }) => {
                     {children}
                 </main>
                 <footer className="griet-footer">
-                    Copyright © 2026 - All Rights Reserved - GRIET-ECE
+                    Copyright © 2026 - All Rights Reserved - GRIET-IT
                 </footer>
             </div>
         </div>

@@ -33,21 +33,17 @@ const Sidebar = () => {
                 borderBottom: '1px solid rgba(255,255,255,0.12)',
                 textAlign: 'center',
             }}>
-                <div style={{
-                    width: '55px',
-                    height: '55px',
-                    borderRadius: '50%',
-                    border: '2.5px solid #c8a951',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    margin: '0 auto 0.7rem',
-                    background: 'rgba(200, 169, 81, 0.12)',
-                }}>
-                    <span style={{ fontSize: '1.1rem', fontWeight: '800', color: '#c8a951', letterSpacing: '0.02em' }}>
-                        GRIET
-                    </span>
-                </div>
+                <img 
+                    src="/griet-logo.png" 
+                    alt="GRIET Logo"
+                    style={{
+                        width: '60px',
+                        height: '60px',
+                        objectFit: 'contain',
+                        margin: '0 auto 0.7rem',
+                        display: 'block'
+                    }}
+                />
                 <h2 style={{
                     fontSize: '1.15rem',
                     color: '#ffffff',
@@ -120,7 +116,7 @@ const Sidebar = () => {
                     marginTop: '0.7rem',
                     letterSpacing: '0.05em',
                 }}>
-                    GRIET — ECE Dept.
+                    GRIET — IT Dept.
                 </p>
             </div>
         </aside>
