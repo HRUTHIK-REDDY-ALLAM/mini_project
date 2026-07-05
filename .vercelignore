@@ -1,0 +1,48 @@
+# Node modules (Vercel installs these automatically)
+node_modules
+server/node_modules
+frontend/node_modules
+
+# Frontend source (not needed for backend deployment)
+frontend
+
+# Git
+.git
+
+# Logs and debug files
+*.log
+server/*.log
+server/debug.log
+server/error.log
+server/voice_error.log
+server/server_error.log
+
+# Test files
+server/test-*.js
+server/test_*.js
+server/testUpload.js
+server/check_*.js
+server/debug-*.js
+server/trigger_call.js
+
+# Output/debug text files
+server/*_output*.txt
+server/all_students*.txt
+server/check_output*.txt
+
+# Uploads directory
+server/uploads
+
+# System files
+*.dll
+*.conf.lock
+.DS_Store
+Thumbs.db
+
+# Test images
+server/test-image.png
+server/test_attendance.png
+
+# Credentials (handled via env vars on Vercel)
+*credentials*.json
+*.json.json

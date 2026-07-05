@@ -37,3 +37,4 @@ server/voice_error.log
 # Build/system artifacts
 *.dll
 *.conf.lock
+.vercel

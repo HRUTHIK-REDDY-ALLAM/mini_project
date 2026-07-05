@@ -2,8 +2,12 @@ const express = require('express');
 const cors = require('cors');
 const cookieParser = require('cookie-parser');
 const path = require('path');
-require('dotenv').config({ path: path.join(__dirname, '../.env') });
 
+// Load .env from both possible locations
+require('dotenv').config({ path: path.join(__dirname, '../.env') });
+require('dotenv').config({ path: path.join(__dirname, '.env') });
+
+const { connectDB } = require('./config/db');
 const authRoutes = require('./routes/authRoutes');
 const attendanceRoutes = require('./routes/attendanceRoutes');
 
@@ -17,6 +21,11 @@ app.use(cookieParser());
 app.use(express.static(path.join(__dirname, '../public'))); // Serve frontend
 app.use('/uploads', express.static('uploads'));
 
+// Initialize DB connection
+const dbReady = connectDB().catch(err => {
+    console.error('DB init failed:', err.message);
+});
+
 // Routes
 app.use('/api/auth', authRoutes);
 app.use('/api/attendance', attendanceRoutes);
@@ -26,7 +35,6 @@ app.use('/api/attendance', attendanceRoutes);
 //     res.sendFile(path.join(__dirname, '../public/index.html'));
 // });
 
-// Start Server
 // Start Server (only if run directly)
 if (require.main === module) {
     app.listen(PORT, () => {
@@ -36,3 +44,4 @@ if (require.main === module) {
 
 // Export for Vercel
 module.exports = app;
+

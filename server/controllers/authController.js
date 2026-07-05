@@ -1,9 +1,9 @@
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
-const { User } = require('../models');
+const { pool } = require('../db');
 
-const generateToken = (id) => {
-    return jwt.sign({ id }, process.env.JWT_SECRET, {
+const generateToken = (payload) => {
+    return jwt.sign(payload, process.env.JWT_SECRET, {
         expiresIn: '30d',
     });
 };
@@ -19,30 +19,33 @@ const registerUser = async (req, res) => {
     }
 
     try {
-        // Check if user exists
-        const userExists = await User.findOne({ where: { email } });
-
-        if (userExists) {
+        // Check if faculty exists
+        const existing = await pool.query('SELECT id FROM faculty WHERE email = $1', [email]);
+        if (existing.rows.length > 0) {
             return res.status(400).json({ message: 'User already exists' });
         }
 
-        // Create user
-        const user = await User.create({
-            username,
-            email,
-            password
-        });
+        // Hash password
+        const salt = await bcrypt.genSalt(10);
+        const hashedPassword = await bcrypt.hash(password, salt);
 
-        if (user) {
-            res.status(201).json({
-                _id: user.id,
-                username: user.username,
-                email: user.email,
-                token: generateToken(user.id),
-            });
-        } else {
-            res.status(400).json({ message: 'Invalid user data' });
-        }
+        // Create faculty record
+        const result = await pool.query(
+            'INSERT INTO faculty (name, email, password_hash, department) VALUES ($1, $2, $3, $4) RETURNING id, name, email, department',
+            [username, email, hashedPassword, 'General']
+        );
+
+        const faculty = result.rows[0];
+        const token = generateToken({ id: faculty.id, name: faculty.name, email: faculty.email });
+
+        res.status(201).json({
+            token,
+            faculty: {
+                id: faculty.id,
+                name: faculty.name,
+                email: faculty.email
+            }
+        });
     } catch (error) {
         console.error(error);
         res.status(500).json({ message: 'Server Error' });
@@ -56,21 +59,32 @@ const loginUser = async (req, res) => {
     const { email, password } = req.body;
 
     try {
-        const user = await User.findOne({ where: { email } });
+        const result = await pool.query('SELECT * FROM faculty WHERE email = $1', [email]);
 
-        if (user && (await user.matchPassword(password))) {
-            res.json({
-                _id: user.id,
-                username: user.username,
-                email: user.email,
-                token: generateToken(user.id),
-            });
-        } else {
-            res.status(401).json({ message: 'Invalid credentials' });
+        if (result.rows.length === 0) {
+            return res.status(401).json({ error: 'Invalid credentials' });
         }
+
+        const faculty = result.rows[0];
+        const isMatch = await bcrypt.compare(password, faculty.password_hash);
+
+        if (!isMatch) {
+            return res.status(401).json({ error: 'Invalid credentials' });
+        }
+
+        const token = generateToken({ id: faculty.id, name: faculty.name, email: faculty.email });
+
+        res.json({
+            token,
+            faculty: {
+                id: faculty.id,
+                name: faculty.name,
+                email: faculty.email
+            }
+        });
     } catch (error) {
         console.error(error);
-        res.status(500).json({ message: 'Server Error' });
+        res.status(500).json({ error: 'Server Error' });
     }
 };
 
@@ -78,7 +92,7 @@ const loginUser = async (req, res) => {
 // @route   GET /api/auth/me
 // @access  Private
 const getMe = async (req, res) => {
-    res.status(200).json(req.user);
+    res.status(200).json(req.faculty);
 };
 
 module.exports = {
@@ -86,3 +100,4 @@ module.exports = {
     loginUser,
     getMe,
 };
+
