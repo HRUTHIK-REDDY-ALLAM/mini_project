@@ -7,7 +7,7 @@ const path = require('path');
 require('dotenv').config({ path: path.join(__dirname, '../.env') });
 require('dotenv').config({ path: path.join(__dirname, '.env') });
 
-const { connectDB } = require('./config/db');
+const { pool } = require('./db');
 const authRoutes = require('./routes/authRoutes');
 const attendanceRoutes = require('./routes/attendanceRoutes');
 
@@ -21,10 +21,10 @@ app.use(cookieParser());
 app.use(express.static(path.join(__dirname, '../public'))); // Serve frontend
 app.use('/uploads', express.static('uploads'));
 
-// Initialize DB connection
-const dbReady = connectDB().catch(err => {
-    console.error('DB init failed:', err.message);
-});
+// Test DB connection on startup
+pool.query('SELECT NOW()')
+    .then(() => console.log('PostgreSQL connected'))
+    .catch(err => console.error('DB connection failed:', err.message));
 
 // Routes
 app.use('/api/auth', authRoutes);

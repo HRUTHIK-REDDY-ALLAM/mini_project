@@ -1,5 +1,5 @@
 const jwt = require('jsonwebtoken');
-const { User } = require('../models');
+const { pool } = require('../db');
 
 const protect = async (req, res, next) => {
     let token;
@@ -11,14 +11,15 @@ const protect = async (req, res, next) => {
             // Allow dummy token for development (login bypass)
             if (token === 'dummy-token') {
                 req.user = { id: 1, username: 'Admin', email: 'admin@example.com' };
+                req.faculty = req.user;
                 return next();
             }
 
             const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
-            req.user = await User.findByPk(decoded.id, {
-                attributes: { exclude: ['password'] }
-            });
+            // Token now contains { id, name, email }
+            req.user = decoded;
+            req.faculty = decoded;
 
             next();
         } catch (error) {
@@ -33,3 +34,4 @@ const protect = async (req, res, next) => {
 };
 
 module.exports = { protect };
+
