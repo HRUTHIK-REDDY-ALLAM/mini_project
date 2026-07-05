@@ -1,7 +1,7 @@
 const { Sequelize } = require('sequelize');
 const dotenv = require('dotenv');
 
-dotenv.config();
+if (!process.env.VERCEL) dotenv.config();
 
 let sequelize;
 

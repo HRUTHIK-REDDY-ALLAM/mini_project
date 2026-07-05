@@ -3,9 +3,11 @@ const cors = require('cors');
 const cookieParser = require('cookie-parser');
 const path = require('path');
 
-// Load .env from both possible locations
-require('dotenv').config({ path: path.join(__dirname, '../.env') });
-require('dotenv').config({ path: path.join(__dirname, '.env') });
+// Load .env only in local development (Vercel injects env vars automatically)
+if (!process.env.VERCEL) {
+    require('dotenv').config({ path: path.join(__dirname, '../.env') });
+    require('dotenv').config({ path: path.join(__dirname, '.env') });
+}
 
 const { pool } = require('./db');
 const authRoutes = require('./routes/authRoutes');
