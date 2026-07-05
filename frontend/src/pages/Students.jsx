@@ -66,7 +66,10 @@ const Students = () => {
             <div className="page-header">
                 <h1>Manage Students</h1>
                 <button
-                    onClick={() => setIsModalOpen(true)}
+                    onClick={() => {
+                        setFormData({ rollNumber: '', name: '', parentName: '', parentPhone: '', class: '', section: '' });
+                        setIsModalOpen(true);
+                    }}
                     className="btn-primary"
                 >
                     + Add Student

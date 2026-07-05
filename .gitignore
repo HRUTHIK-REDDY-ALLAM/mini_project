@@ -33,3 +33,7 @@ server/voice_error.log
 # Credentials (CRITICAL: Do not commit secrets)
 *credentials*.json
 *.json.json
+
+# Build/system artifacts
+*.dll
+*.conf.lock

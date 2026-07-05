@@ -16,7 +16,6 @@ export const AuthProvider = ({ children }) => {
         }
     });
 
-    /* 
     useEffect(() => {
         if (token) {
             api.get('/auth/me')
@@ -31,7 +30,6 @@ export const AuthProvider = ({ children }) => {
             setLoading(false);
         }
     }, [token]);
-    */
 
     const register = async (userData) => {
         try {
