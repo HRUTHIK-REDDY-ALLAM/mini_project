@@ -26,6 +26,16 @@ pool.query('SELECT NOW()')
     .then(() => console.log('PostgreSQL connected'))
     .catch(err => console.error('DB connection failed:', err.message));
 
+// Health check endpoint for debugging
+app.get('/api/health', async (req, res) => {
+    try {
+        const dbResult = await pool.query('SELECT NOW() as time');
+        res.json({ status: 'ok', db: 'connected', time: dbResult.rows[0].time, env: { DATABASE_URL: !!process.env.DATABASE_URL, JWT_SECRET: !!process.env.JWT_SECRET, NODE_ENV: process.env.NODE_ENV } });
+    } catch (err) {
+        res.status(500).json({ status: 'error', error: err.message, stack: err.stack });
+    }
+});
+
 // Routes
 app.use('/api/auth', authRoutes);
 app.use('/api/attendance', attendanceRoutes);
