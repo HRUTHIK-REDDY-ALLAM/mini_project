@@ -99,12 +99,16 @@ document.getElementById('loginForm').addEventListener('submit', async (e) => {
             showSection('upload');
             errorMsg.classList.add('hidden');
         } else {
-            const err = await res.json();
-            errorMsg.textContent = err.error || 'Login failed';
+            // Server may return non-JSON (error pages, auth redirects) — parse safely
+            let err = null;
+            try { err = await res.json(); } catch (_) { /* not JSON */ }
+            errorMsg.textContent = (err && (err.error || err.message)) || `Login failed (server error ${res.status})`;
             errorMsg.classList.remove('hidden');
         }
     } catch (err) {
-        errorMsg.textContent = 'Network error';
+        console.error('Login request failed:', err);
+        console.error('Hint for admin: if this app is hosted on Vercel and every login fails here, Deployment Protection (Vercel Authentication) is likely intercepting /api requests. Disable it in Vercel → Project Settings → Deployment Protection.');
+        errorMsg.textContent = 'Unable to reach the server. Please try again or contact the administrator.';
         errorMsg.classList.remove('hidden');
     }
 });
