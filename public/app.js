@@ -99,10 +99,16 @@ document.getElementById('loginForm').addEventListener('submit', async (e) => {
             showSection('upload');
             errorMsg.classList.add('hidden');
         } else {
-            // Server may return non-JSON (error pages, auth redirects) — parse safely
+            // Server may return non-JSON (error pages, auth redirects) — parse safely.
+            // err.error may be a string (our API) or an object (Vercel edge errors).
             let err = null;
             try { err = await res.json(); } catch (_) { /* not JSON */ }
-            errorMsg.textContent = (err && (err.error || err.message)) || `Login failed (server error ${res.status})`;
+            const msg = err && (
+                (typeof err.error === 'string' && err.error) ||
+                (err.error && err.error.message) ||
+                err.message
+            );
+            errorMsg.textContent = msg || `Login failed (server error ${res.status})`;
             errorMsg.classList.remove('hidden');
         }
     } catch (err) {
