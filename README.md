@@ -59,6 +59,7 @@ The UI mirrors GRIET's own cream-and-crimson institutional look — warm ivory s
    |---|---|
    | `DATABASE_URL` | PostgreSQL connection string |
    | `JWT_SECRET` | Signing secret for auth tokens |
+   | `REGISTRATION_CODE` | Invite code needed to register a faculty account (registration is disabled if unset) |
    | `GOOGLE_VISION_API_KEY` | Google Cloud Vision API key for OCR |
    | `TWILIO_ACCOUNT_SID` / `TWILIO_AUTH_TOKEN` / `TWILIO_PHONE_NUMBER` | Twilio voice calling |
 

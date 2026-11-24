@@ -4,9 +4,9 @@ import axios from 'axios';
 const AuthContext = createContext();
 
 export const AuthProvider = ({ children }) => {
-    const [user, setUser] = useState({ username: 'Admin', email: 'admin@example.com' });
-    const [token, setToken] = useState(localStorage.getItem('token') || 'dummy-token');
-    const [loading, setLoading] = useState(false);
+    const [user, setUser] = useState(null);
+    const [token, setToken] = useState(localStorage.getItem('token'));
+    const [loading, setLoading] = useState(!!localStorage.getItem('token'));
 
     const api = axios.create({
         baseURL: 'http://localhost:5000/api',
@@ -17,19 +17,16 @@ export const AuthProvider = ({ children }) => {
     });
 
     useEffect(() => {
-        if (token) {
-            api.get('/auth/me')
-                .then(res => setUser(res.data))
-                .catch(() => {
-                    localStorage.removeItem('token');
-                    setToken(null);
-                    setUser(null);
-                })
-                .finally(() => setLoading(false));
-        } else {
-            setLoading(false);
-        }
-    }, [token]);
+        if (!token) return;
+        api.get('/auth/me')
+            .then(res => setUser(res.data))
+            .catch(() => {
+                localStorage.removeItem('token');
+                setToken(null);
+                setUser(null);
+            })
+            .finally(() => setLoading(false));
+    }, [token]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const register = async (userData) => {
         try {

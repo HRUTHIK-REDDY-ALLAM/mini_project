@@ -1,7 +1,7 @@
 const express = require('express');
 const multer = require('multer');
 const { pool } = require('../db');
-const { extractRollNumbers } = require('../services/ocrService');
+const { extractRollNumbers, OcrServiceError } = require('../services/ocrService');
 const { makeCallWithRetry } = require('../services/callService');
 const auth = require('../middleware/auth');
 const path = require('path');
@@ -26,8 +26,17 @@ const upload = multer({
     }
 });
 
+// Run multer and turn its rejections (wrong file type, too large) into 400s instead of 500s
+const uploadImage = (req, res, next) => {
+    upload.single('image')(req, res, (err) => {
+        if (!err) return next();
+        const message = err.code === 'LIMIT_FILE_SIZE' ? 'Image is too large (max 10MB)' : err.message;
+        return res.status(400).json({ error: message });
+    });
+};
+
 // Upload image & OCR
-router.post('/upload', auth, upload.single('image'), async (req, res) => {
+router.post('/upload', auth, uploadImage, async (req, res) => {
     if (!req.file) {
         return res.status(400).json({ error: 'No file uploaded' });
     }
@@ -69,6 +78,9 @@ router.post('/upload', auth, upload.single('image'), async (req, res) => {
 
     } catch (err) {
         console.error(err);
+        if (err instanceof OcrServiceError) {
+            return res.status(err.status).json({ error: err.message });
+        }
         res.status(500).json({ error: 'OCR processing failed' });
     }
 });

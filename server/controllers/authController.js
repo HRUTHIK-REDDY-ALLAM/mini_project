@@ -1,6 +1,14 @@
+const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
 const { pool } = require('../db');
+
+// Constant-time comparison so the invite code can't be guessed via response timing.
+const codesMatch = (provided, expected) => {
+    const a = crypto.createHash('sha256').update(String(provided)).digest();
+    const b = crypto.createHash('sha256').update(String(expected)).digest();
+    return crypto.timingSafeEqual(a, b);
+};
 
 const generateToken = (payload) => {
     return jwt.sign(payload, process.env.JWT_SECRET, {
@@ -10,9 +18,18 @@ const generateToken = (payload) => {
 
 // @desc    Register new user
 // @route   POST /api/auth/register
-// @access  Public
+// @access  Invite-only: requires REGISTRATION_CODE to be set on the server and sent as `registrationCode`.
+//          If REGISTRATION_CODE is not set, registration is disabled entirely.
 const registerUser = async (req, res) => {
-    const { username, email, password } = req.body;
+    const { username, email, password, registrationCode } = req.body || {};
+
+    const expectedCode = process.env.REGISTRATION_CODE;
+    if (!expectedCode) {
+        return res.status(403).json({ message: 'Registration is disabled' });
+    }
+    if (!registrationCode || !codesMatch(registrationCode, expectedCode)) {
+        return res.status(403).json({ message: 'Invalid registration code' });
+    }
 
     if (!username || !email || !password) {
         return res.status(400).json({ message: 'Please add all fields' });

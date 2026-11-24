@@ -192,7 +192,8 @@ uploadBtn.addEventListener('click', async () => {
             showSection('review');
             showToast('File processed successfully', 'success');
         } else {
-            showToast('Upload failed', 'error');
+            const body = await res.json().catch(() => ({}));
+            showToast(body.error ? `Upload failed: ${body.error}` : 'Upload failed', 'error');
         }
     } catch (err) {
         console.error(err);

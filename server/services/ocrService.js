@@ -2,194 +2,184 @@ const axios = require('axios');
 const fs = require('fs');
 
 /**
- * Perform OCR on an attendance sheet image and return ONLY the roll numbers
- * of students marked as ABSENT (marked with "A" in attendance columns).
+ * OCR for attendance sheets using Google Cloud Vision (TEXT_DETECTION).
  *
- * Uses Google Vision DOCUMENT_TEXT_DETECTION with positional bounding box data
- * to correlate "A" marks with student rows.
+ * Finds roll numbers on the sheet and the students marked ABSENT ("A" marks in the
+ * attendance columns), using word bounding boxes to match each "A" to its row.
  *
- * Roll number format (GRIET): 23241A3309 (5 digits + 1 letter + 4 digits)
+ * Roll number format (GRIET): 23241A3309 (5 digits + 1 letter + 4 digits),
+ * plus the short form 21CS101.
  */
 
-const performOCR = async (imagePath) => {
-    const GOOGLE_API_KEY = process.env.GOOGLE_VISION_API_KEY;
+const VISION_URL = 'https://vision.googleapis.com/v1/images:annotate';
 
-    if (!GOOGLE_API_KEY) {
-        throw new Error('Missing GOOGLE_VISION_API_KEY in .env');
+const ROLL_PATTERN = /^\d{5}[A-Z]\d{4}$/;
+const ROLL_PATTERN_ALT = /^\d{2}[A-Z]{2}\d{3,4}$/;
+
+class OcrServiceError extends Error {
+    constructor(message, status) {
+        super(message);
+        this.name = 'OcrServiceError';
+        this.status = status; // HTTP status to return to the client
     }
-
-    try {
-        console.log(`\n========== OCR SERVICE START ==========`);
-        console.log(`Analyzing: ${imagePath}`);
-
-        // 1. Convert image to Base64
-        const imageFile = fs.readFileSync(imagePath);
-        const encodedImage = Buffer.from(imageFile).toString('base64');
-
-        // 2. Use TEXT_DETECTION — gives us individual word bounding boxes
-        const requestBody = {
-            requests: [
-                {
-                    image: { content: encodedImage },
-                    features: [{ type: "TEXT_DETECTION" }]
-                }
-            ]
-        };
-
-        // 3. Make API call
-        const url = `https://vision.googleapis.com/v1/images:annotate?key=${GOOGLE_API_KEY}`;
-        const response = await axios.post(url, requestBody);
-
-        const result = response.data.responses[0];
-        const annotations = result.textAnnotations;
-
-        if (!annotations || annotations.length === 0) {
-            console.log('OCR: No text detected in image.');
-            return [];
-        }
-
-        // Full text (first annotation)
-        const fullText = annotations[0].description;
-        console.log('\n--- RAW OCR TEXT ---');
-        console.log(fullText);
-        console.log('--- END RAW TEXT ---\n');
-
-        // Individual word annotations (skip first which is the full text)
-        const words = annotations.slice(1);
-
-        // 4. Find absent students using positional analysis
-        const absentRolls = findAbsentByPosition(words);
-
-        console.log(`\n✅ RESULT: ${absentRolls.length} absent student(s) detected:`);
-        absentRolls.forEach(r => console.log(`   • ${r}`));
-        console.log(`========== OCR SERVICE END ==========\n`);
-
-        return absentRolls;
-
-    } catch (error) {
-        console.error('OCR Service Error:', error.response ? error.response.data : error.message);
-        throw error;
-    }
-};
+}
 
 /**
- * Use positional bounding boxes to associate "A" marks with student rows.
- *
- * Strategy:
- * 1. Find all roll number annotations and their Y positions (vertical center)
- * 2. Find all standalone "A" annotations and their Y positions
- * 3. For each "A" mark, find which roll number row it belongs to (closest Y match)
- * 4. Return roll numbers that have at least one "A" mark on their row
+ * Send an image to Google Vision and return its text annotations.
+ * @param {Buffer|string} image - image bytes, or a path to an image file
  */
-function findAbsentByPosition(words) {
-    // Roll number patterns
-    const rollPattern = /^\d{5}[A-Z]\d{4}$/;
-    const rollPatternAlt = /^\d{2}[A-Z]{2}\d{3,4}$/;
+async function annotateImage(image) {
+    const apiKey = process.env.GOOGLE_VISION_API_KEY;
+    if (!apiKey) {
+        throw new OcrServiceError('OCR is not configured (GOOGLE_VISION_API_KEY is missing)', 503);
+    }
 
-    // Step 1: Collect all roll numbers with their Y positions
+    const bytes = Buffer.isBuffer(image) ? image : fs.readFileSync(image);
+
+    let response;
+    try {
+        response = await axios.post(
+            VISION_URL,
+            {
+                requests: [{
+                    image: { content: bytes.toString('base64') },
+                    features: [{ type: 'TEXT_DETECTION' }]
+                }]
+            },
+            // Key goes in a header rather than the URL so it never shows up in URL/proxy logs.
+            { headers: { 'x-goog-api-key': apiKey } }
+        );
+    } catch (error) {
+        const apiError = error.response?.data?.error;
+        console.error('Google Vision request failed:', apiError || error.message);
+        const detail = apiError ? `${apiError.status || apiError.code}: ${apiError.message}` : error.message;
+        throw new OcrServiceError(`Google Vision request failed (${detail})`, 502);
+    }
+
+    const result = response.data?.responses?.[0] || {};
+    if (result.error) {
+        throw new OcrServiceError(`Google Vision could not read the image (${result.error.message})`, 502);
+    }
+    return result.textAnnotations || [];
+}
+
+/**
+ * Analyse Vision word annotations.
+ * Returns every roll number found (with the name read from its row) and the absent ones.
+ */
+function analyzeWords(words) {
+    // Step 1: roll numbers with positions
     const rollEntries = [];
     for (const word of words) {
         const text = word.description.trim();
-        if (rollPattern.test(text) || rollPatternAlt.test(text)) {
-            const yCenter = getYCenter(word.boundingPoly);
-            const xCenter = getXCenter(word.boundingPoly);
-            rollEntries.push({ roll: text, y: yCenter, x: xCenter });
+        if (ROLL_PATTERN.test(text) || ROLL_PATTERN_ALT.test(text)) {
+            rollEntries.push({ roll: text, y: getYCenter(word.boundingPoly), x: getXCenter(word.boundingPoly) });
         }
     }
 
     if (rollEntries.length === 0) {
-        console.log('No roll numbers found in image.');
-        return [];
+        return { allRolls: [], absentRolls: [], studentsFromImage: [] };
     }
 
-    // Sort by Y position (top to bottom)
     rollEntries.sort((a, b) => a.y - b.y);
 
-    console.log(`Found ${rollEntries.length} roll numbers:`);
-    rollEntries.forEach(r => console.log(`  ${r.roll} at Y=${r.y}`));
-
-    // Step 2: Find the X boundary — roll numbers are in the left portion
-    // "A" marks are to the RIGHT of roll numbers and names (in attendance columns)
-    const avgRollX = rollEntries.reduce((sum, r) => sum + r.x, 0) / rollEntries.length;
-
-    // Step 3: Collect all standalone "A" annotations to the right of the name column
-    const aMarks = [];
-    for (const word of words) {
-        const text = word.description.trim().replace(/[''`.,]/g, '');
-        // Check for "A" marks — single "A" character, or "AA", "AAA" (merged marks)
-        if (/^[AaÀÁÂÃ]{1,3}$/i.test(text) && text.toUpperCase() === 'A'.repeat(text.length)) {
-            const yCenter = getYCenter(word.boundingPoly);
-            const xCenter = getXCenter(word.boundingPoly);
-
-            // Only consider "A" marks that are to the RIGHT of the roll number column
-            // (attendance columns are further right than the roll number)
-            if (xCenter > avgRollX + 50) {
-                aMarks.push({ text, y: yCenter, x: xCenter });
-            }
-        }
-    }
-
-    console.log(`\nFound ${aMarks.length} 'A' marks in attendance columns:`);
-    aMarks.forEach(a => console.log(`  "${a.text}" at Y=${a.y}, X=${a.x}`));
-
-    // Step 4: Associate each "A" mark with the closest roll number row
-    const absentSet = new Set();
-
-    // Calculate row heights — distance between consecutive roll numbers
+    // Step 2: row height → tolerance for "same row"
     const rowHeights = [];
     for (let i = 1; i < rollEntries.length; i++) {
         rowHeights.push(rollEntries[i].y - rollEntries[i - 1].y);
     }
     const avgRowHeight = rowHeights.length > 0
         ? rowHeights.reduce((a, b) => a + b, 0) / rowHeights.length
-        : 30; // fallback
+        : 30;
+    const rowTolerance = avgRowHeight * 0.6;
 
-    const rowTolerance = avgRowHeight * 0.6; // Y distance tolerance for same row
-
-    console.log(`\nAvg row height: ${avgRowHeight.toFixed(1)}px, tolerance: ${rowTolerance.toFixed(1)}px`);
-    console.log('\n--- MATCHING A-MARKS TO ROWS ---');
-
-    for (const aMark of aMarks) {
-        let closestRoll = null;
-        let closestDist = Infinity;
-
-        for (const roll of rollEntries) {
-            const dist = Math.abs(aMark.y - roll.y);
-            if (dist < closestDist) {
-                closestDist = dist;
-                closestRoll = roll;
+    const closestRow = (y) => {
+        let best = null;
+        let bestDist = Infinity;
+        for (const entry of rollEntries) {
+            const dist = Math.abs(y - entry.y);
+            if (dist < bestDist) {
+                bestDist = dist;
+                best = entry;
             }
         }
+        return bestDist <= rowTolerance ? best : null;
+    };
 
-        if (closestRoll && closestDist <= rowTolerance) {
-            console.log(`  "${aMark.text}" (Y=${aMark.y}) → ${closestRoll.roll} (Y=${closestRoll.y}, dist=${closestDist.toFixed(1)})`);
-            absentSet.add(closestRoll.roll);
-        } else {
-            console.log(`  "${aMark.text}" (Y=${aMark.y}) → NO MATCH (closest dist=${closestDist.toFixed(1)})`);
-        }
+    // Step 3: "A" marks to the RIGHT of the roll number column (attendance columns)
+    const avgRollX = rollEntries.reduce((sum, r) => sum + r.x, 0) / rollEntries.length;
+    const absentSet = new Set();
+    for (const word of words) {
+        const text = word.description.trim().replace(/[''`.,]/g, '');
+        if (!/^A{1,3}$/i.test(text)) continue; // "A", or merged marks like "AA"
+        const x = getXCenter(word.boundingPoly);
+        if (x <= avgRollX + 50) continue;
+        const row = closestRow(getYCenter(word.boundingPoly));
+        if (row) absentSet.add(row.roll);
     }
 
-    console.log('--- END MATCHING ---');
+    // Step 4: student names — alphabetic words on the same row, right of the roll number
+    const nameParts = new Map(rollEntries.map(r => [r.roll, []]));
+    for (const word of words) {
+        const text = word.description.trim();
+        if (!/^[A-Za-z][A-Za-z.'-]+$/.test(text)) continue; // at least 2 letters
+        if (/^[AP]+$/i.test(text)) continue;                // attendance marks, not names
+        const x = getXCenter(word.boundingPoly);
+        const row = closestRow(getYCenter(word.boundingPoly));
+        if (row && x > row.x) nameParts.get(row.roll).push({ text, x });
+    }
+    const studentsFromImage = rollEntries.map(r => ({
+        rollNumber: r.roll,
+        name: nameParts.get(r.roll).sort((a, b) => a.x - b.x).map(p => p.text).join(' ') || null
+    }));
 
-    return Array.from(absentSet);
+    // Keep sheet order (top to bottom) for absentees
+    const absentRolls = rollEntries.map(r => r.roll).filter(roll => absentSet.has(roll));
+
+    return { allRolls: rollEntries.map(r => r.roll), absentRolls, studentsFromImage };
 }
 
 /**
- * Get the vertical center of a bounding polygon
+ * Full OCR result for the upload route.
+ * @param {Buffer|string} image - image bytes (from multer memory storage) or a file path
  */
+async function extractRollNumbers(image) {
+    const annotations = await annotateImage(image);
+    if (annotations.length === 0) {
+        return { rollNumbers: [], rawText: '', studentsFromImage: [], totalStudents: 0, absentCount: 0 };
+    }
+
+    const rawText = annotations[0].description || '';
+    const { allRolls, absentRolls, studentsFromImage } = analyzeWords(annotations.slice(1));
+
+    console.log(`OCR: ${allRolls.length} roll number(s) found, ${absentRolls.length} marked absent`);
+
+    return {
+        rollNumbers: absentRolls,
+        rawText,
+        studentsFromImage,
+        totalStudents: allRolls.length,
+        absentCount: absentRolls.length
+    };
+}
+
+/**
+ * Legacy API used by controllers/uploadController.js (server.js backend):
+ * returns only the absent roll numbers.
+ */
+async function performOCR(image) {
+    const { rollNumbers } = await extractRollNumbers(image);
+    return rollNumbers;
+}
+
 function getYCenter(boundingPoly) {
-    const vertices = boundingPoly.vertices;
-    const ys = vertices.map(v => v.y || 0);
+    const ys = boundingPoly.vertices.map(v => v.y || 0);
     return (Math.min(...ys) + Math.max(...ys)) / 2;
 }
 
-/**
- * Get the horizontal center of a bounding polygon
- */
 function getXCenter(boundingPoly) {
-    const vertices = boundingPoly.vertices;
-    const xs = vertices.map(v => v.x || 0);
+    const xs = boundingPoly.vertices.map(v => v.x || 0);
     return (Math.min(...xs) + Math.max(...xs)) / 2;
 }
 
-module.exports = { performOCR };
+module.exports = { extractRollNumbers, performOCR, analyzeWords, OcrServiceError };

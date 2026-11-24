@@ -3,7 +3,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import AuthContext from '../context/AuthContext';
 
 const Register = () => {
-    const [formData, setFormData] = useState({ username: '', email: '', password: '' });
+    const [formData, setFormData] = useState({ username: '', email: '', password: '', registrationCode: '' });
     const { register } = useContext(AuthContext);
     const navigate = useNavigate();
     const [error, setError] = useState('');
@@ -103,6 +103,17 @@ const Register = () => {
                                 onChange={(e) => setFormData({ ...formData, password: e.target.value })}
                                 required
                                 placeholder="Create a password"
+                            />
+                        </div>
+                        <div style={{ marginBottom: '1.5rem' }}>
+                            <label style={{ display: 'block', marginBottom: '0.4rem', fontSize: '0.88rem', fontWeight: '600', color: '#4b5563' }}>Registration Code:</label>
+                            <input
+                                type="password"
+                                name="registrationCode"
+                                value={formData.registrationCode}
+                                onChange={(e) => setFormData({ ...formData, registrationCode: e.target.value })}
+                                required
+                                placeholder="Code from your administrator"
                             />
                         </div>
                         <button type="submit" className="btn-primary" style={{ width: '100%', padding: '0.75rem' }}>
