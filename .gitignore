@@ -38,3 +38,11 @@ server/voice_error.log
 *.dll
 *.conf.lock
 .vercel
+
+# Local secret notes / key files
+admincredentials.md
+*.pem
+*.key
+service-account*.json
+.env.*
+!.env.example
